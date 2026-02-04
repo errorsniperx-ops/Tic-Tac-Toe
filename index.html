@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Cyber-Slash Tic-Tac-Toe: Neon-Reactive</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Syncopate:wght@400;700&display=swap');
+
+        :root {
+            --bg: #050505;
+            --x-color: #00f2ff;
+            --o-color: #ff007b;
+            --grid-color: #1a1a1a;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Syncopate', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        /* --- SCOREBOARD --- */
+        .scoreboard {
+            display: flex;
+            gap: 30px;
+            margin-bottom: 20px;
+            font-size: 0.6rem;
+            letter-spacing: 2px;
+            border: 1px solid #222;
+            padding: 10px 25px;
+            border-radius: 4px;
+            background: rgba(255,255,255,0.02);
+            text-transform: uppercase;
+        }
+        .score-item { text-align: center; }
+        .score-val { font-size: 1.1rem; display: block; margin-top: 5px; font-weight: bold; }
+        #scoreX { color: var(--x-color); text-shadow: 0 0 10px var(--x-color); }
+        #scoreO { color: var(--o-color); text-shadow: 0 0 10px var(--o-color); }
+
+        /* --- SETUP MODAL --- */
+        #setup-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            z-index: 100;
+        }
+
+        input {
+            background: #111; border: 1px solid #333; color: white;
+            padding: 12px; font-family: 'Syncopate', sans-serif;
+            text-align: center; margin: 10px; outline: none; width: 250px;
+        }
+
+        .start-btn {
+            margin-top: 20px; padding: 15px 40px; background: none;
+            border: 2px solid white; color: white; cursor: pointer;
+            font-family: inherit; transition: 0.3s;
+        }
+        .start-btn:hover { background: white; color: black; box-shadow: 0 0 20px white; }
+
+        /* --- GAME UI --- */
+        .status {
+            font-size: 0.8rem; letter-spacing: 3px; margin-bottom: 30px;
+            height: 60px; text-align: center; line-height: 1.4;
+        }
+
+        .active-x { color: var(--x-color); text-shadow: 0 0 15px var(--x-color); }
+        .active-o { color: var(--o-color); text-shadow: 0 0 15px var(--o-color); }
+
+        /* --- DYNAMIC CELLS --- */
+        .grid { display: grid; grid-template-columns: repeat(3, 110px); gap: 15px; }
+        .cell {
+            width: 110px; height: 110px; background: #0d0d0d;
+            border: 2px solid var(--grid-color); border-radius: 4px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; position: relative; transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* Reactive Colors */
+        .cell.taken-x {
+            border-color: var(--x-color);
+            box-shadow: inset 0 0 15px rgba(0, 242, 255, 0.2), 0 0 10px rgba(0, 242, 255, 0.1);
+            background: rgba(0, 242, 255, 0.03);
+        }
+
+        .cell.taken-o {
+            border-color: var(--o-color);
+            box-shadow: inset 0 0 15px rgba(255, 0, 123, 0.2), 0 0 10px rgba(255, 0, 123, 0.1);
+            background: rgba(255, 0, 123, 0.03);
+        }
+
+        /* Symbol Styles */
+        .symbol-x { width: 70px; height: 70px; position: relative; }
+        .slash { position: absolute; width: 100%; height: 8px; background: var(--x-color); box-shadow: 0 0 15px var(--x-color); border-radius: 4px; top: 45%; }
+        .slash-1 { transform: rotate(45deg); }
+        .slash-2 { transform: rotate(-45deg); }
+
+        .symbol-o {
+            width: 60px; height: 60px; border: 8px solid var(--o-color); border-radius: 50%;
+            box-shadow: 0 0 20px var(--o-color), inset 0 0 10px var(--o-color);
+        }
+
+        #strike-line {
+            position: absolute; height: 6px; z-index: 10; transform-origin: left center;
+            width: 0; transition: width 0.4s; pointer-events: none;
+        }
+
+        .reboot-hint { margin-top: 30px; font-size: 0.5rem; color: #333; letter-spacing: 2px; }
+    </style>
+</head>
+<body>
+
+    <div id="setup-overlay">
+        <h2 style="color: var(--x-color); letter-spacing: 10px;">AUTH_REQUIRED</h2>
+        <input type="text" id="nameX" placeholder="PLAYER X NAME" maxlength="10">
+        <input type="text" id="nameO" placeholder="PLAYER O NAME" maxlength="10">
+        <button class="start-btn" onclick="startGame()">INITIALIZE</button>
+    </div>
+
+    <div class="scoreboard">
+        <div class="score-item"><span id="lblX">X</span><span class="score-val" id="scoreX">0</span></div>
+        <div class="score-item">DRAWS<span class="score-val" id="scoreDraw">0</span></div>
+        <div class="score-item"><span id="lblO">O</span><span class="score-val" id="scoreO">0</span></div>
+    </div>
+
+    <div class="status active-x" id="status">INIT_SYSTEM...</div>
+
+    <div class="board-wrapper">
+        <div id="strike-line"></div>
+        <div class="grid" id="main-grid">
+            <div class="cell" onclick="handleTap(this, 0)"></div>
+            <div class="cell" onclick="handleTap(this, 1)"></div>
+            <div class="cell" onclick="handleTap(this, 2)"></div>
+            <div class="cell" onclick="handleTap(this, 3)"></div>
+            <div class="cell" onclick="handleTap(this, 4)"></div>
+            <div class="cell" onclick="handleTap(this, 5)"></div>
+            <div class="cell" onclick="handleTap(this, 6)"></div>
+            <div class="cell" onclick="handleTap(this, 7)"></div>
+            <div class="cell" onclick="handleTap(this, 8)"></div>
+        </div>
+    </div>
+
+    <div class="reboot-hint">AUTO-REBOOT_ENABLED</div>
+
+    <script>
+        let pTurn = 'X';
+        let gameState = Array(9).fill(null);
+        let active = false;
+        let names = { X: "ALPHA", O: "OMEGA" };
+        let scores = { X: 0, O: 0, draw: 0 };
+
+        function startGame() {
+            names.X = document.getElementById('nameX').value.trim() || "ALPHA";
+            names.O = document.getElementById('nameO').value.trim() || "OMEGA";
+            document.getElementById('lblX').innerText = names.X;
+            document.getElementById('lblO').innerText = names.O;
+            document.getElementById('setup-overlay').style.display = 'none';
+            active = true;
+            updateStatus();
+        }
+
+        function updateStatus() {
+            document.getElementById('status').innerText = `${names[pTurn]}'S TURN`;
+            document.getElementById('status').className = 'status ' + (pTurn === 'X' ? 'active-x' : 'active-o');
+        }
+
+        function flowerRain() {
+            const end = Date.now() + 5000; 
+            const colors = pTurn === 'X' ? ['#00f2ff', '#ffffff'] : ['#ff007b', '#ffffff'];
+            (function frame() {
+                confetti({
+                    particleCount: 4, angle: 60, spread: 60, origin: { x: 0, y: 0.7 },
+                    colors: colors, shapes: ['circle'], scalar: 1.5
+                });
+                confetti({
+                    particleCount: 4, angle: 120, spread: 60, origin: { x: 1, y: 0.7 },
+                    colors: colors, shapes: ['circle'], scalar: 1.5
+                });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+
+        function handleTap(el, i) {
+            if (gameState[i] || !active) return;
+
+            gameState[i] = pTurn;
+            
+            // Apply color change to the box
+            el.classList.add(pTurn === 'X' ? 'taken-x' : 'taken-o');
+            
+            el.innerHTML = pTurn === 'X' 
+                ? `<div class="symbol-x"><div class="slash slash-1"></div><div class="slash slash-2"></div></div>`
+                : `<div class="symbol-o"></div>`;
+
+            const winRules = [
+                [0,1,2], [3,4,5], [6,7,8], [0,3,6], [1,4,7], [2,5,8], [0,4,8], [2,4,6]
+            ];
+
+            let win = winRules.find(r => gameState[r[0]] && gameState[r[0]] === gameState[r[1]] && gameState[r[0]] === gameState[r[2]]);
+
+            if (win) {
+                active = false;
+                scores[pTurn]++;
+                document.getElementById(`score${pTurn}`).innerText = scores[pTurn];
+                const winner = names[pTurn];
+                const loser = pTurn === 'X' ? names.O : names.X;
+                document.getElementById('status').innerHTML = 
+                    `<span style="font-size:1.2rem; color:white;">${winner}</span><br>DOMINATES<br><span style="font-size:0.7rem; opacity:0.5;">${loser}</span>`;
+                
+                flowerRain(); 
+                setTimeout(restart, 5000);
+                return;
+            }
+
+            if (!gameState.includes(null)) {
+                active = false;
+                scores.draw++;
+                document.getElementById('scoreDraw').innerText = scores.draw;
+                document.getElementById('status').innerText = "SYSTEM_HALT: STALEMATE";
+                setTimeout(restart, 3000);
+                return;
+            }
+
+            pTurn = pTurn === 'X' ? 'O' : 'X';
+            updateStatus();
+        }
+
+        function restart() {
+            gameState.fill(null);
+            active = true;
+            document.querySelectorAll('.cell').forEach(c => {
+                c.innerHTML = '';
+                c.className = 'cell'; // Resets the box colors
+            });
+            updateStatus();
+        }
+    </script>
+</body>
+</html>
